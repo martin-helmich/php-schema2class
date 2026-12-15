@@ -53,6 +53,8 @@ class PropertyBuilder
      */
     public static function buildPropertyFromSchema(GeneratorRequest $req, string $name, array $definition, bool $isRequired): PropertyInterface
     {
+        $definition = self::collapseSingleAlternativeUnion($definition);
+
         foreach (self::$propertyTypes as $propertyType) {
             if ($propertyType::canHandleSchema($definition)) {
                 /** @var PropertyInterface $property */
@@ -70,5 +72,31 @@ class PropertyBuilder
 
         /** @psalm-suppress PossiblyFalseOperand */
         throw new GeneratorException("cannot map type " . json_encode($definition));
+    }
+
+    /**
+     * A oneOf/anyOf with a single alternative is that alternative; building a
+     * union for it would only generate a match() with a single arm.
+     *
+     * @param array $definition
+     * @return array
+     */
+    private static function collapseSingleAlternativeUnion(array $definition): array
+    {
+        foreach (["oneOf", "anyOf"] as $keyword) {
+            if (!isset($definition[$keyword]) || !is_array($definition[$keyword]) || count($definition[$keyword]) !== 1) {
+                continue;
+            }
+
+            $alternative = reset($definition[$keyword]);
+            if (!is_array($alternative)) {
+                continue;
+            }
+
+            unset($definition[$keyword]);
+            return array_merge($definition, $alternative);
+        }
+
+        return $definition;
     }
 }

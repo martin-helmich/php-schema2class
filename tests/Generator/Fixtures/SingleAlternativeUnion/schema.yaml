@@ -1,0 +1,11 @@
+required:
+  - foo
+properties:
+  foo:
+    description: A union with a single alternative is that alternative.
+    oneOf:
+      - type: string
+        maxLength: 32
+  bar:
+    anyOf:
+      - type: integer
