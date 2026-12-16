@@ -13,6 +13,7 @@ use Helmich\Schema2Class\Generator\Property\IntegerProperty;
 use Helmich\Schema2Class\Generator\Property\IntersectProperty;
 use Helmich\Schema2Class\Generator\Property\MixedProperty;
 use Helmich\Schema2Class\Generator\Property\NestedObjectProperty;
+use Helmich\Schema2Class\Generator\Property\NullablePropertyDecorator;
 use Helmich\Schema2Class\Generator\Property\OptionalPropertyDecorator;
 use Helmich\Schema2Class\Generator\Property\PropertyInterface;
 use Helmich\Schema2Class\Generator\Property\ReferenceArrayProperty;
@@ -53,6 +54,13 @@ class PropertyBuilder
      */
     public static function buildPropertyFromSchema(GeneratorRequest $req, string $name, array $definition, bool $isRequired): PropertyInterface
     {
+        // The property types only handle the non-null values; nullability is
+        // added on top by the NullablePropertyDecorator.
+        $isNullable = Nullability::isNullable($definition);
+        if ($isNullable) {
+            $definition = Nullability::withoutNull($definition);
+        }
+
         $definition = self::collapseSingleAlternativeUnion($definition);
 
         foreach (self::$propertyTypes as $propertyType) {
@@ -60,10 +68,21 @@ class PropertyBuilder
                 /** @var PropertyInterface $property */
                 $property = new $propertyType($name, $definition, $req);
 
+                if ($isNullable) {
+                    $property = new NullablePropertyDecorator($name, $property);
+                }
+
                 if (isset($definition["default"]) && $req->getOptions()->getTreatValuesWithDefaultAsOptional()) {
                     $property = new DefaultPropertyDecorator($name, $property);
                 } else if (!$isRequired) {
-                    $property = new OptionalPropertyDecorator($name, $property);
+                    // Telling an explicit null apart from an absent value requires
+                    // typed properties, which can be left uninitialized.
+                    $distinguishNullFromUnset = $isNullable
+                        && !isset($definition["default"])
+                        && $req->isAtLeastPHP("7.4")
+                        && $property->typeHint($req->getTargetPHPVersion()) !== null;
+
+                    $property = new OptionalPropertyDecorator($name, $property, $distinguishNullFromUnset);
                 }
 
                 return $property;

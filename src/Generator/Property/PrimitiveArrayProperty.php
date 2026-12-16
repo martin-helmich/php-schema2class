@@ -3,6 +3,7 @@ declare(strict_types = 1);
 namespace Helmich\Schema2Class\Generator\Property;
 
 use Helmich\Schema2Class\Generator\GeneratorRequest;
+use Helmich\Schema2Class\Generator\Nullability;
 use Helmich\Schema2Class\Generator\SchemaToClass;
 
 class PrimitiveArrayProperty extends AbstractProperty
@@ -45,16 +46,25 @@ class PrimitiveArrayProperty extends AbstractProperty
     public function typeAnnotation(): string
     {
         if (isset($this->schema["items"])) {
-            [$annot,] = $this->phpPrimitiveForSchemaType($this->schema["items"]);
-            return $annot . "[]";
+            return $this->itemTypeAnnotation($this->schema["items"]) . "[]";
         }
 
         if (isset($this->schema["additionalProperties"]) && is_array($this->schema["additionalProperties"])) {
-            [$annot,] = $this->phpPrimitiveForSchemaType($this->schema["additionalProperties"]);
-            return $annot . "[]";
+            return $this->itemTypeAnnotation($this->schema["additionalProperties"]) . "[]";
         }
 
         return "array";
+    }
+
+    private function itemTypeAnnotation(array $itemSchema): string
+    {
+        if (!Nullability::isNullable($itemSchema)) {
+            [$annot,] = $this->phpPrimitiveForSchemaType($itemSchema);
+            return $annot;
+        }
+
+        [$annot,] = $this->phpPrimitiveForSchemaType(Nullability::withoutNull($itemSchema));
+        return $annot === "mixed" ? $annot : "({$annot}|null)";
     }
 
     public function typeHint(string $phpVersion): ?string

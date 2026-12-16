@@ -50,7 +50,11 @@ class Generator
                 PropertyGenerator::FLAG_PRIVATE
             );
 
-            if ($property instanceof OptionalPropertyDecorator || $property instanceof DefaultPropertyDecorator) {
+            // Unset properties that need to be told apart from explicitly null
+            // ones remain uninitialized instead of being initialized with null.
+            $isUninitializedWhenUnset = $property instanceof OptionalPropertyDecorator && $property->distinguishesNullFromUnset();
+
+            if (($property instanceof OptionalPropertyDecorator || $property instanceof DefaultPropertyDecorator) && !$isUninitializedWhenUnset) {
                 $isOptional = true;
                 if (isset($schema["default"])) {
                     $property = $property->unwrap();
@@ -174,10 +178,6 @@ class Generator
             $constructorParams[] = '$' . $requiredProperty->name();
         }
 
-        foreach ($optionalProperties as $optionalProperty) {
-            $assignments[] = "\$obj->{$optionalProperty->name()} = \${$optionalProperty->name()};";
-        }
-
         $inputVarName = 'input';
         if ($properties->hasPropertyWithKey($inputVarName)) {
             $i = 2;
@@ -185,6 +185,19 @@ class Generator
                 $inputVarName = 'input' . $i;
                 $i++;
             } while ($properties->hasPropertyWithKey($inputVarName));
+        }
+
+        foreach ($optionalProperties as $optionalProperty) {
+            $assignment = "\$obj->{$optionalProperty->name()} = \${$optionalProperty->name()};";
+
+            // Keep the property uninitialized (meaning "not set") when the key is
+            // missing in the input, but set it to null when the input contains null.
+            if ($optionalProperty instanceof OptionalPropertyDecorator && $optionalProperty->distinguishesNullFromUnset()) {
+                $keyExists  = OptionalPropertyDecorator::keyExistsExpr($optionalProperty->key(), $inputVarName, object: true);
+                $assignment = "if ({$keyExists}) {\n    {$assignment}\n}";
+            }
+
+            $assignments[] = $assignment;
         }
 
         $paramType = null;
@@ -429,7 +442,9 @@ class Generator
             if ($typeHint !== null) {
                 $getMethod->setReturnType($typeHint);
 
-                if ($typeHint[0] === '?') {
+                $mayBeUninitialized = $property instanceof OptionalPropertyDecorator && $property->distinguishesNullFromUnset();
+
+                if ($typeHint[0] === '?' || $mayBeUninitialized) {
                     $getMethod->setBody("return \$this->{$name} ?? null;");
                 }
             }
@@ -481,8 +496,14 @@ if (!\$validator->isValid()) {
 ";
         }
 
+        // Nullable properties can be set to null explicitly; for optional properties,
+        // null is only the "not set" value, which is set with the "without" method.
+        if (!PropertyQuery::isNullable($property)) {
+            $annotatedType = str_replace("|null", "", $annotatedType);
+        }
+
         $tags = [
-            new ParamTag($name, [str_replace("|null", "", $annotatedType)]),
+            new ParamTag($name, [$annotatedType]),
             new ReturnTag("self"),
         ];
 

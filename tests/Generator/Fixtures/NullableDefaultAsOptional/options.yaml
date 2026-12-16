@@ -1,0 +1,3 @@
+treatValuesWithDefaultAsOptional: true
+inlineAllofReferences: true
+targetPHPVersion: "8.5"

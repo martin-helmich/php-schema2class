@@ -50,14 +50,25 @@ class DefaultPropertyDecorator implements PropertyInterface
      */
     public function convertJSONToType(string $inputVarName = 'input', bool $object = false): string
     {
-        $key   = $this->key;
-        $name  = $this->name();
-        $inner = $this->inner->convertJSONToType($inputVarName, $object);
+        $key        = $this->key;
+        $name       = $this->name();
+        $isNullable = $this->inner instanceof NullablePropertyDecorator;
+
+        // Inside the isset() guard, the value is known to be not null.
+        $nonNullInner = $this->inner instanceof NullablePropertyDecorator ? $this->inner->unwrap() : $this->inner;
+        $inner        = $nonNullInner->convertJSONToType($inputVarName, $object);
 
         $defaultExp = $this->defaultExpr();
         $accessor   = $object ? "\${$inputVarName}->{'$key'}" : "\${$inputVarName}['$key']";
 
-        return "\${$name} = {$defaultExp};\nif (isset($accessor)) {\n" . $this->indentCode($inner, 1) . "\n}";
+        $code = "\${$name} = {$defaultExp};\nif (isset($accessor)) {\n" . $this->indentCode($inner, 1) . "\n}";
+
+        // An explicit null must not be replaced with the default value.
+        if ($isNullable) {
+            $code .= " elseif (" . OptionalPropertyDecorator::keyExistsExpr($key, $inputVarName, $object) . ") {\n    \${$name} = null;\n}";
+        }
+
+        return $code;
     }
 
     /**

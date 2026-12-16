@@ -15,15 +15,41 @@ class OptionalPropertyDecorator implements PropertyInterface
 
     private PropertyInterface $inner;
 
+    private bool $distinguishNullFromUnset;
+
     /**
      * OptionalPropertyDecorator constructor.
-     * @param                   $key
+     * @param string            $key
      * @param PropertyInterface $inner
+     * @param bool              $distinguishNullFromUnset Set for nullable properties (without default value)
+     *                                                    that are declared as typed PHP properties. These are
+     *                                                    left uninitialized while not set, so that an explicit
+     *                                                    `null` can be told apart from an absent value.
      */
-    public function __construct(string $key, PropertyInterface $inner)
+    public function __construct(string $key, PropertyInterface $inner, bool $distinguishNullFromUnset = false)
     {
-        $this->key   = $key;
-        $this->inner = $inner;
+        $this->key                      = $key;
+        $this->inner                    = $inner;
+        $this->distinguishNullFromUnset = $distinguishNullFromUnset;
+    }
+
+    /**
+     * Tests if this property tells an explicit `null` apart from an absent value.
+     * In this case, the property is left uninitialized while not set (instead of
+     * being initialized with `null`).
+     */
+    public function distinguishesNullFromUnset(): bool
+    {
+        return $this->distinguishNullFromUnset;
+    }
+
+    /**
+     * Returns the inner property without its nullability; used in places in
+     * which the value is already known to be not null (like `isset()` guards).
+     */
+    private function nonNullInner(): PropertyInterface
+    {
+        return $this->inner instanceof NullablePropertyDecorator ? $this->inner->unwrap() : $this->inner;
     }
 
     /**
@@ -52,14 +78,30 @@ class OptionalPropertyDecorator implements PropertyInterface
     {
         $key   = $this->key;
         $name  = $this->inner->name();
-        $inner = $this->inner->convertJSONToType($inputVarName, $object);
+        $inner = $this->nonNullInner()->convertJSONToType($inputVarName, $object);
 
         $default    = isset($this->schema()["default"]) ? $this->schema()["default"] : null;
         $defaultExp = rtrim($this->formatValue($default)->generate(), ";");
 
         $accessor = $object ? "\${$inputVarName}->{'$key'}" : "\${$inputVarName}['$key']";
 
-        return "\${$name} = {$defaultExp};\nif (isset($accessor)) {\n" . $this->indentCode($inner, 1) . "\n}";
+        $code = "\${$name} = {$defaultExp};\nif (isset($accessor)) {\n" . $this->indentCode($inner, 1) . "\n}";
+
+        // An explicit null must not be replaced with the default value.
+        if ($default !== null && $this->inner instanceof NullablePropertyDecorator) {
+            $code .= " elseif (" . self::keyExistsExpr($key, $inputVarName, $object) . ") {\n    \${$name} = null;\n}";
+        }
+
+        return $code;
+    }
+
+    /**
+     * Builds an expression testing if the input contains a key (even if its value is null).
+     */
+    public static function keyExistsExpr(string $key, string $inputVarName, bool $object): string
+    {
+        $keyStr = var_export($key, true);
+        return $object ? "property_exists(\${$inputVarName}, {$keyStr})" : "array_key_exists({$keyStr}, \${$inputVarName})";
     }
 
     /**
@@ -77,6 +119,14 @@ class OptionalPropertyDecorator implements PropertyInterface
             return $inner;
         }
 
+        // Uninitialized properties are not contained in get_object_vars(), while
+        // properties that were explicitly set to null are.
+        if ($this->distinguishNullFromUnset) {
+            $nameStr = var_export($name, true);
+            return "if (array_key_exists({$nameStr}, get_object_vars(\$this))) {\n" . $this->indentCode($inner, 1) . "\n}";
+        }
+
+        $inner = $this->nonNullInner()->convertTypeToJSON($outputVarName);
         return "if (isset(\$this->{$name})) {\n" . $this->indentCode($inner, 1) . "\n}";
     }
 
@@ -119,7 +169,7 @@ class OptionalPropertyDecorator implements PropertyInterface
         }
 
         if (Semver::satisfies($phpVersion, ">=8.0") && str_contains($inner, "|")) {
-            return "{$inner}|null";
+            return NullablePropertyDecorator::containsNull($inner) ? $inner : "{$inner}|null";
         }
 
         if (Semver::satisfies($phpVersion, ">=7.1.0") && strpos($inner, "?") !== 0) {
@@ -146,6 +196,8 @@ class OptionalPropertyDecorator implements PropertyInterface
             if (isset($this->schema()["default"])) {
                 return $inner;
             }
+
+            $inner = $this->nonNullInner()->cloneProperty() ?? $inner;
 
             return "if (isset(\$this->{$name})) {\n" . $this->indentCode($inner, 1) . "\n}";
         }
