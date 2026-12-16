@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Helmich\Schema2Class\Generator\Property;
 
 use Composer\Semver\Semver;
+use Helmich\Schema2Class\Generator\Nullability;
 use Helmich\Schema2Class\Generator\SchemaToClass;
 use Laminas\Code\Generator\PropertyValueGenerator;
 
@@ -44,20 +45,16 @@ class OptionalPropertyDecorator implements PropertyInterface
     }
 
     /**
-     * Returns the inner property without its nullability; used in places in
-     * which the value is already known to be not null (like `isset()` guards).
-     */
-    private function nonNullInner(): PropertyInterface
-    {
-        return $this->inner instanceof NullablePropertyDecorator ? $this->inner->unwrap() : $this->inner;
-    }
-
-    /**
      * @return bool
      */
     public function isComplex(): bool
     {
         return $this->inner->isComplex();
+    }
+
+    public function isNullable(): bool
+    {
+        return $this->inner->isNullable();
     }
 
     /**
@@ -78,30 +75,18 @@ class OptionalPropertyDecorator implements PropertyInterface
     {
         $key   = $this->key;
         $name  = $this->inner->name();
-        $inner = $this->nonNullInner()->convertJSONToType($inputVarName, $object);
+        $inner = $this->inner->convertJSONToType($inputVarName, $object);
 
         $default    = isset($this->schema()["default"]) ? $this->schema()["default"] : null;
         $defaultExp = rtrim($this->formatValue($default)->generate(), ";");
 
         $accessor = $object ? "\${$inputVarName}->{'$key'}" : "\${$inputVarName}['$key']";
 
-        $code = "\${$name} = {$defaultExp};\nif (isset($accessor)) {\n" . $this->indentCode($inner, 1) . "\n}";
+        // For nullable properties, an explicit null must be kept (and not be replaced
+        // with the default value); the inner property maps null values itself.
+        $guard = $this->inner->isNullable() ? Nullability::keyExistsExpr($key, $inputVarName, $object) : "isset($accessor)";
 
-        // An explicit null must not be replaced with the default value.
-        if ($default !== null && $this->inner instanceof NullablePropertyDecorator) {
-            $code .= " elseif (" . self::keyExistsExpr($key, $inputVarName, $object) . ") {\n    \${$name} = null;\n}";
-        }
-
-        return $code;
-    }
-
-    /**
-     * Builds an expression testing if the input contains a key (even if its value is null).
-     */
-    public static function keyExistsExpr(string $key, string $inputVarName, bool $object): string
-    {
-        $keyStr = var_export($key, true);
-        return $object ? "property_exists(\${$inputVarName}, {$keyStr})" : "array_key_exists({$keyStr}, \${$inputVarName})";
+        return "\${$name} = {$defaultExp};\nif ({$guard}) {\n" . $this->indentCode($inner, 1) . "\n}";
     }
 
     /**
@@ -126,7 +111,6 @@ class OptionalPropertyDecorator implements PropertyInterface
             return "if (array_key_exists({$nameStr}, get_object_vars(\$this))) {\n" . $this->indentCode($inner, 1) . "\n}";
         }
 
-        $inner = $this->nonNullInner()->convertTypeToJSON($outputVarName);
         return "if (isset(\$this->{$name})) {\n" . $this->indentCode($inner, 1) . "\n}";
     }
 
@@ -169,7 +153,7 @@ class OptionalPropertyDecorator implements PropertyInterface
         }
 
         if (Semver::satisfies($phpVersion, ">=8.0") && str_contains($inner, "|")) {
-            return NullablePropertyDecorator::containsNull($inner) ? $inner : "{$inner}|null";
+            return Nullability::typeContainsNull($inner) ? $inner : "{$inner}|null";
         }
 
         if (Semver::satisfies($phpVersion, ">=7.1.0") && strpos($inner, "?") !== 0) {
@@ -197,7 +181,10 @@ class OptionalPropertyDecorator implements PropertyInterface
                 return $inner;
             }
 
-            $inner = $this->nonNullInner()->cloneProperty() ?? $inner;
+            // Nullable properties handle null and unset values themselves (see PropertyInterface::isNullable()).
+            if ($this->inner->isNullable()) {
+                return $inner;
+            }
 
             return "if (isset(\$this->{$name})) {\n" . $this->indentCode($inner, 1) . "\n}";
         }

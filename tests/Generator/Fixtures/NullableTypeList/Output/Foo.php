@@ -772,51 +772,78 @@ class Foo
 
         $reqString = $input->{'reqString'};
         $optString = null;
-        if (isset($input->{'optString'})) {
+        if (property_exists($input, 'optString')) {
             $optString = $input->{'optString'};
         }
         $optInt = null;
-        if (isset($input->{'optInt'})) {
-            $optInt = (int)($input->{'optInt'});
+        if (property_exists($input, 'optInt')) {
+            $optInt = null;
+            if ($input->{'optInt'} !== null) {
+                $optInt = (int)($input->{'optInt'});
+            }
         }
         $optNumber = null;
-        if (isset($input->{'optNumber'})) {
-            $optNumber = str_contains((string)($input->{'optNumber'}), '.') ? (float)($input->{'optNumber'}) : (int)($input->{'optNumber'});
+        if (property_exists($input, 'optNumber')) {
+            $optNumber = null;
+            if ($input->{'optNumber'} !== null) {
+                $optNumber = str_contains((string)($input->{'optNumber'}), '.') ? (float)($input->{'optNumber'}) : (int)($input->{'optNumber'});
+            }
         }
         $optBool = null;
-        if (isset($input->{'optBool'})) {
-            $optBool = (bool)($input->{'optBool'});
+        if (property_exists($input, 'optBool')) {
+            $optBool = null;
+            if ($input->{'optBool'} !== null) {
+                $optBool = (bool)($input->{'optBool'});
+            }
         }
-        $reqEnum = ($input->{'reqEnum'} !== null) ? (FooReqEnum::from($input->{'reqEnum'})) : null;
+        $reqEnum = null;
+        if ($input->{'reqEnum'} !== null) {
+            $reqEnum = FooReqEnum::from($input->{'reqEnum'});
+        }
         $optObject = null;
-        if (isset($input->{'optObject'})) {
-            $optObject = FooOptObject::buildFromInput($input->{'optObject'}, validate: $validate);
+        if (property_exists($input, 'optObject')) {
+            $optObject = null;
+            if ($input->{'optObject'} !== null) {
+                $optObject = FooOptObject::buildFromInput($input->{'optObject'}, validate: $validate);
+            }
         }
         $optAllOfRef = null;
-        if (isset($input->{'optAllOfRef'})) {
-            $optAllOfRef = FooOptAllOfRef::buildFromInput($input->{'optAllOfRef'}, validate: $validate);
+        if (property_exists($input, 'optAllOfRef')) {
+            $optAllOfRef = null;
+            if ($input->{'optAllOfRef'} !== null) {
+                $optAllOfRef = FooOptAllOfRef::buildFromInput($input->{'optAllOfRef'}, validate: $validate);
+            }
         }
         $optRef = null;
-        if (isset($input->{'optRef'})) {
-            $optRef = \Helmich\Schema2Class\Example\CustomerAddress::buildFromInput($input->{'optRef'}, validate: $validate);
+        if (property_exists($input, 'optRef')) {
+            $optRef = null;
+            if ($input->{'optRef'} !== null) {
+                $optRef = \Helmich\Schema2Class\Example\CustomerAddress::buildFromInput($input->{'optRef'}, validate: $validate);
+            }
         }
         $optUnion = null;
-        if (isset($input->{'optUnion'})) {
-            $optUnion = match (true) {
-                is_int($input->{'optUnion'}) => $input->{'optUnion'},
-                FooOptUnionAlternative2::tryFrom($input->{'optUnion'}) !== null => FooOptUnionAlternative2::from($input->{'optUnion'}),
-                default => throw new \InvalidArgumentException("could not build property 'optUnion' from JSON"),
-            };
+        if (property_exists($input, 'optUnion')) {
+            $optUnion = null;
+            if ($input->{'optUnion'} !== null) {
+                $optUnion = match (true) {
+                    is_int($input->{'optUnion'}) => $input->{'optUnion'},
+                    FooOptUnionAlternative2::tryFrom($input->{'optUnion'}) !== null => FooOptUnionAlternative2::from($input->{'optUnion'}),
+                    default => throw new \InvalidArgumentException("could not build property 'optUnion' from JSON"),
+                };
+            }
         }
         $optFlatUnion = null;
-        if (isset($input->{'optFlatUnion'})) {
-            $optFlatUnion = match (true) {
-                is_int($input->{'optFlatUnion'}), is_string($input->{'optFlatUnion'}) => $input->{'optFlatUnion'},
-                default => throw new \InvalidArgumentException("could not build property 'optFlatUnion' from JSON"),
-            };
+        if (property_exists($input, 'optFlatUnion')) {
+            $optFlatUnion = null;
+            if ($input->{'optFlatUnion'} !== null) {
+                $optFlatUnion = match (true) {
+                    is_int($input->{'optFlatUnion'}), is_string($input->{'optFlatUnion'}) => $input->{'optFlatUnion'},
+                    default => throw new \InvalidArgumentException("could not build property 'optFlatUnion' from JSON"),
+                };
+            }
         }
         $optArray = null;
-        if (isset($input->{'optArray'})) {
+        if (property_exists($input, 'optArray')) {
             $optArray = $input->{'optArray'};
         }
         $optArrayOfNullables = null;

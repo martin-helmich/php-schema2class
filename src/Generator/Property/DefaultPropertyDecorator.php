@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Helmich\Schema2Class\Generator\Property;
 
+use Helmich\Schema2Class\Generator\Nullability;
 use Helmich\Schema2Class\Generator\SchemaToClass;
 use Laminas\Code\Generator\PropertyValueGenerator;
 
@@ -26,6 +27,11 @@ class DefaultPropertyDecorator implements PropertyInterface
     public function isComplex(): bool
     {
         return $this->inner->isComplex();
+    }
+
+    public function isNullable(): bool
+    {
+        return $this->inner->isNullable();
     }
 
     /**
@@ -52,23 +58,15 @@ class DefaultPropertyDecorator implements PropertyInterface
     {
         $key        = $this->key;
         $name       = $this->name();
-        $isNullable = $this->inner instanceof NullablePropertyDecorator;
-
-        // Inside the isset() guard, the value is known to be not null.
-        $nonNullInner = $this->inner instanceof NullablePropertyDecorator ? $this->inner->unwrap() : $this->inner;
-        $inner        = $nonNullInner->convertJSONToType($inputVarName, $object);
-
+        $inner      = $this->inner->convertJSONToType($inputVarName, $object);
         $defaultExp = $this->defaultExpr();
         $accessor   = $object ? "\${$inputVarName}->{'$key'}" : "\${$inputVarName}['$key']";
 
-        $code = "\${$name} = {$defaultExp};\nif (isset($accessor)) {\n" . $this->indentCode($inner, 1) . "\n}";
+        // For nullable properties, an explicit null must not be replaced with the
+        // default value; the inner property maps null values itself.
+        $guard = $this->inner->isNullable() ? Nullability::keyExistsExpr($key, $inputVarName, $object) : "isset($accessor)";
 
-        // An explicit null must not be replaced with the default value.
-        if ($isNullable) {
-            $code .= " elseif (" . OptionalPropertyDecorator::keyExistsExpr($key, $inputVarName, $object) . ") {\n    \${$name} = null;\n}";
-        }
-
-        return $code;
+        return "\${$name} = {$defaultExp};\nif ({$guard}) {\n" . $this->indentCode($inner, 1) . "\n}";
     }
 
     /**

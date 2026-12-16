@@ -235,4 +235,22 @@ final class Nullability
         $outer["anyOf"] = [$inner, ["type" => "null"]];
         return $outer;
     }
+
+    /**
+     * Tests if a type annotation or type hint (like `int|null`) contains `null`.
+     */
+    public static function typeContainsNull(string $type): bool
+    {
+        return preg_match('/(^|\|)null($|\|)/', $type) === 1;
+    }
+
+    /**
+     * Builds an expression testing if the input contains a key, even if its value is null
+     * (as opposed to `isset()`, which is false for null values).
+     */
+    public static function keyExistsExpr(string $key, string $inputVarName, bool $object): string
+    {
+        $keyStr = var_export($key, true);
+        return $object ? "property_exists(\${$inputVarName}, {$keyStr})" : "array_key_exists({$keyStr}, \${$inputVarName})";
+    }
 }

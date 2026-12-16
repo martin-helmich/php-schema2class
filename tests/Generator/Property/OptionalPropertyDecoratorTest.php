@@ -25,6 +25,7 @@ class OptionalPropertyDecoratorTest extends TestCase
         $this->innerProperty = $this->prophesize(PropertyInterface::class);
         $this->innerProperty->schema()->willReturn([]);
         $this->innerProperty->formatValue(Argument::any())->willReturn(new PropertyValueGenerator(null));
+        $this->innerProperty->isNullable()->willReturn(false);
         $this->decorator     = new OptionalPropertyDecorator('myPropertyName', $this->innerProperty->reveal());
     }
 
@@ -49,6 +50,24 @@ class OptionalPropertyDecoratorTest extends TestCase
         $expected = <<<'EOCODE'
 $myPropertyName = null;
 if (isset($variable['myPropertyName'])) {
+    echo "InnerCode";
+}
+EOCODE;
+
+        assertSame($expected, $result);
+    }
+
+    public function testConvertJsonToTypeKeepsExplicitNullForNullableInner()
+    {
+        $this->innerProperty->isNullable()->willReturn(true);
+        $this->innerProperty->name()->shouldBeCalled()->willReturn('myPropertyName');
+        $this->innerProperty->convertJSONToType('variable', Argument::any())->shouldBeCalled()->willReturn('echo "InnerCode";');
+
+        $result = $this->decorator->convertJSONToType('variable');
+
+        $expected = <<<'EOCODE'
+$myPropertyName = null;
+if (array_key_exists('myPropertyName', $variable)) {
     echo "InnerCode";
 }
 EOCODE;
@@ -90,6 +109,15 @@ if (isset($this->innerPropertyName)) {
 }
 EOCODE;
         assertSame($expected, $this->decorator->cloneProperty());
+    }
+
+    public function testClonePropertyLeavesNullHandlingToNullableInner()
+    {
+        $this->innerProperty->isNullable()->willReturn(true);
+        $this->innerProperty->name()->shouldBeCalled()->willReturn('innerPropertyName');
+        $this->innerProperty->cloneProperty()->shouldBeCalled()->willReturn('echo "InnerCode";');
+
+        assertSame('echo "InnerCode";', $this->decorator->cloneProperty());
     }
 
     public function testGetAnnotationAndHintWithSimpleArray()

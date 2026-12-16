@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Helmich\Schema2Class\Generator\Property;
 
 use Composer\Semver\Semver;
+use Helmich\Schema2Class\Generator\Nullability;
 use Helmich\Schema2Class\Generator\SchemaToClass;
 use Laminas\Code\Generator\PropertyValueGenerator;
 
@@ -52,17 +53,23 @@ class NullablePropertyDecorator implements PropertyInterface
         return $this->inner->name();
     }
 
-    public function unwrap(): PropertyInterface
+    public function isNullable(): bool
     {
-        return $this->inner;
+        return true;
     }
 
     public function convertJSONToType(string $inputVarName = 'input', bool $object = false): string
     {
         $keyStr   = var_export($this->key, true);
         $accessor = $object ? "\${$inputVarName}->{{$keyStr}}" : "\${$inputVarName}[{$keyStr}]";
+        $inner    = $this->inner->convertJSONToType($inputVarName, $object);
 
-        return "\${$this->name()} = {$this->generateInputMappingExpr($accessor)};";
+        // Values that are taken over as-is need no null check.
+        if ($this->inner->generateInputMappingExpr($accessor) === $accessor) {
+            return $inner;
+        }
+
+        return "\${$this->name()} = null;\nif ({$accessor} !== null) {\n" . $this->indentCode($inner, 1) . "\n}";
     }
 
     public function convertTypeToJSON(string $outputVarName = 'output'): string
@@ -81,7 +88,7 @@ class NullablePropertyDecorator implements PropertyInterface
     public function typeAnnotation(): string
     {
         $inner = $this->inner->typeAnnotation();
-        if ($inner === "mixed" || self::containsNull($inner)) {
+        if ($inner === "mixed" || Nullability::typeContainsNull($inner)) {
             return $inner;
         }
 
@@ -98,7 +105,7 @@ class NullablePropertyDecorator implements PropertyInterface
             return Semver::satisfies($phpVersion, ">=8.0") ? "mixed" : null;
         }
 
-        if ($inner === "mixed" || $inner === "null" || str_starts_with($inner, "?") || self::containsNull($inner)) {
+        if ($inner === "mixed" || $inner === "null" || str_starts_with($inner, "?") || Nullability::typeContainsNull($inner)) {
             return $inner;
         }
 
@@ -166,14 +173,6 @@ class NullablePropertyDecorator implements PropertyInterface
     public function formatValue(mixed $value): PropertyValueGenerator
     {
         return $this->inner->formatValue($value);
-    }
-
-    /**
-     * Tests if a type annotation or type hint (like `int|null`) contains `null`.
-     */
-    public static function containsNull(string $type): bool
-    {
-        return preg_match('/(^|\|)null($|\|)/', $type) === 1;
     }
 
 }

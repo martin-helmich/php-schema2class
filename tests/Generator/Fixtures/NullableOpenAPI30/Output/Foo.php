@@ -713,51 +713,73 @@ class Foo
 
         $reqString = $input->{'reqString'};
         $optString = null;
-        if (isset($input->{'optString'})) {
+        if (property_exists($input, 'optString')) {
             $optString = $input->{'optString'};
         }
         $optInt = null;
-        if (isset($input->{'optInt'})) {
-            $optInt = (int)($input->{'optInt'});
+        if (property_exists($input, 'optInt')) {
+            $optInt = null;
+            if ($input->{'optInt'} !== null) {
+                $optInt = (int)($input->{'optInt'});
+            }
         }
         $optEnum = null;
-        if (isset($input->{'optEnum'})) {
-            $optEnum = FooOptEnum::from($input->{'optEnum'});
+        if (property_exists($input, 'optEnum')) {
+            $optEnum = null;
+            if ($input->{'optEnum'} !== null) {
+                $optEnum = FooOptEnum::from($input->{'optEnum'});
+            }
         }
-        $reqObject = ($input->{'reqObject'} !== null) ? (FooReqObject::buildFromInput($input->{'reqObject'}, validate: $validate)) : null;
+        $reqObject = null;
+        if ($input->{'reqObject'} !== null) {
+            $reqObject = FooReqObject::buildFromInput($input->{'reqObject'}, validate: $validate);
+        }
         $optObject = null;
-        if (isset($input->{'optObject'})) {
-            $optObject = FooOptObject::buildFromInput($input->{'optObject'}, validate: $validate);
+        if (property_exists($input, 'optObject')) {
+            $optObject = null;
+            if ($input->{'optObject'} !== null) {
+                $optObject = FooOptObject::buildFromInput($input->{'optObject'}, validate: $validate);
+            }
         }
         $optAllOfRef = null;
-        if (isset($input->{'optAllOfRef'})) {
-            $optAllOfRef = FooOptAllOfRef::buildFromInput($input->{'optAllOfRef'}, validate: $validate);
+        if (property_exists($input, 'optAllOfRef')) {
+            $optAllOfRef = null;
+            if ($input->{'optAllOfRef'} !== null) {
+                $optAllOfRef = FooOptAllOfRef::buildFromInput($input->{'optAllOfRef'}, validate: $validate);
+            }
         }
         $optRef = null;
-        if (isset($input->{'optRef'})) {
-            $optRef = \Helmich\Schema2Class\Example\CustomerAddress::buildFromInput($input->{'optRef'}, validate: $validate);
+        if (property_exists($input, 'optRef')) {
+            $optRef = null;
+            if ($input->{'optRef'} !== null) {
+                $optRef = \Helmich\Schema2Class\Example\CustomerAddress::buildFromInput($input->{'optRef'}, validate: $validate);
+            }
         }
         $optUnion = null;
-        if (isset($input->{'optUnion'})) {
-            $optUnion = match (true) {
-                is_int($input->{'optUnion'}) => $input->{'optUnion'},
-                FooOptUnionAlternative2::tryFrom($input->{'optUnion'}) !== null => FooOptUnionAlternative2::from($input->{'optUnion'}),
-                default => throw new \InvalidArgumentException("could not build property 'optUnion' from JSON"),
-            };
+        if (property_exists($input, 'optUnion')) {
+            $optUnion = null;
+            if ($input->{'optUnion'} !== null) {
+                $optUnion = match (true) {
+                    is_int($input->{'optUnion'}) => $input->{'optUnion'},
+                    FooOptUnionAlternative2::tryFrom($input->{'optUnion'}) !== null => FooOptUnionAlternative2::from($input->{'optUnion'}),
+                    default => throw new \InvalidArgumentException("could not build property 'optUnion' from JSON"),
+                };
+            }
         }
         $optArray = null;
-        if (isset($input->{'optArray'})) {
+        if (property_exists($input, 'optArray')) {
             $optArray = $input->{'optArray'};
         }
         $optDate = null;
-        if (isset($input->{'optDate'})) {
-            $optDate = new \DateTime($input->{'optDate'});
+        if (property_exists($input, 'optDate')) {
+            $optDate = null;
+            if ($input->{'optDate'} !== null) {
+                $optDate = new \DateTime($input->{'optDate'});
+            }
         }
         $optWithDefault = 'foo';
-        if (isset($input->{'optWithDefault'})) {
+        if (property_exists($input, 'optWithDefault')) {
             $optWithDefault = $input->{'optWithDefault'};
-        } elseif (property_exists($input, 'optWithDefault')) {
-            $optWithDefault = null;
         }
         $notNullable = null;
         if (isset($input->{'notNullable'})) {

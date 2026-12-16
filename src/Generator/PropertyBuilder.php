@@ -68,29 +68,57 @@ class PropertyBuilder
                 /** @var PropertyInterface $property */
                 $property = new $propertyType($name, $definition, $req);
 
-                if ($isNullable) {
-                    $property = new NullablePropertyDecorator($name, $property);
-                }
-
-                if (isset($definition["default"]) && $req->getOptions()->getTreatValuesWithDefaultAsOptional()) {
-                    $property = new DefaultPropertyDecorator($name, $property);
-                } else if (!$isRequired) {
-                    // Telling an explicit null apart from an absent value requires
-                    // typed properties, which can be left uninitialized.
-                    $distinguishNullFromUnset = $isNullable
-                        && !isset($definition["default"])
-                        && $req->isAtLeastPHP("7.4")
-                        && $property->typeHint($req->getTargetPHPVersion()) !== null;
-
-                    $property = new OptionalPropertyDecorator($name, $property, $distinguishNullFromUnset);
-                }
-
-                return $property;
+                return self::decorateProperty($req, $name, $property, $definition, $isRequired, $isNullable);
             }
         }
 
         /** @psalm-suppress PossiblyFalseOperand */
         throw new GeneratorException("cannot map type " . json_encode($definition));
+    }
+
+    /**
+     * Applies the decorators for nullable, optional and default-valued properties.
+     *
+     * The order matters: the nullable decorator (which handles the value) must be
+     * inside the default and optional decorators (which handle whether the value is
+     * present at all), because these generate the guards that read and write the
+     * value, and the null handling must happen inside those guards. Decorators do
+     * not rely on this order themselves; they only use PropertyInterface::isNullable().
+     */
+    private static function decorateProperty(GeneratorRequest $req, string $name, PropertyInterface $property, array $definition, bool $isRequired, bool $isNullable): PropertyInterface
+    {
+        $hasDefault = isset($definition["default"]);
+
+        if ($hasDefault && $req->getOptions()->getTreatValuesWithDefaultAsOptional()) {
+            if ($isNullable) {
+                $property = new NullablePropertyDecorator($name, $property);
+            }
+
+            return new DefaultPropertyDecorator($name, $property);
+        }
+
+        if ($isRequired) {
+            return $isNullable ? new NullablePropertyDecorator($name, $property) : $property;
+        }
+
+        $distinguishNullFromUnset = false;
+
+        if ($isNullable) {
+            $nullableProperty = new NullablePropertyDecorator($name, $property);
+
+            // Telling an explicit null apart from an absent value requires typed
+            // properties, which can be left uninitialized.
+            $distinguishNullFromUnset = !$hasDefault
+                && $req->isAtLeastPHP("7.4")
+                && $nullableProperty->typeHint($req->getTargetPHPVersion()) !== null;
+
+            // Otherwise, null means "not set", like for any other optional property.
+            if ($distinguishNullFromUnset || $hasDefault) {
+                $property = $nullableProperty;
+            }
+        }
+
+        return new OptionalPropertyDecorator($name, $property, $distinguishNullFromUnset);
     }
 
     /**

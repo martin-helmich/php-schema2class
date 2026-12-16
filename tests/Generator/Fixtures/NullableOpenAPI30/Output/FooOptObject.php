@@ -88,8 +88,11 @@ class FooOptObject
         }
 
         $bar = null;
-        if (isset($input->{'bar'})) {
-            $bar = (int)($input->{'bar'});
+        if (property_exists($input, 'bar')) {
+            $bar = null;
+            if ($input->{'bar'} !== null) {
+                $bar = (int)($input->{'bar'});
+            }
         }
 
         $obj = new self();

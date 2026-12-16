@@ -211,23 +211,25 @@ class Foo
         }
 
         $reqWithDefault = 10;
-        if (isset($input->{'reqWithDefault'})) {
-            $reqWithDefault = (int)($input->{'reqWithDefault'});
-        } elseif (property_exists($input, 'reqWithDefault')) {
+        if (property_exists($input, 'reqWithDefault')) {
             $reqWithDefault = null;
+            if ($input->{'reqWithDefault'} !== null) {
+                $reqWithDefault = (int)($input->{'reqWithDefault'});
+            }
         }
         $optWithDefault = 'foo';
-        if (isset($input->{'optWithDefault'})) {
+        if (property_exists($input, 'optWithDefault')) {
             $optWithDefault = $input->{'optWithDefault'};
-        } elseif (property_exists($input, 'optWithDefault')) {
-            $optWithDefault = null;
         }
         $optWithoutDefault = null;
-        if (isset($input->{'optWithoutDefault'})) {
-            $optWithoutDefault = (int)($input->{'optWithoutDefault'});
+        if (property_exists($input, 'optWithoutDefault')) {
+            $optWithoutDefault = null;
+            if ($input->{'optWithoutDefault'} !== null) {
+                $optWithoutDefault = (int)($input->{'optWithoutDefault'});
+            }
         }
         $optMixed = null;
-        if (isset($input->{'optMixed'})) {
+        if (property_exists($input, 'optMixed')) {
             $optMixed = $input->{'optMixed'};
         }
 

@@ -193,7 +193,7 @@ class Generator
             // Keep the property uninitialized (meaning "not set") when the key is
             // missing in the input, but set it to null when the input contains null.
             if ($optionalProperty instanceof OptionalPropertyDecorator && $optionalProperty->distinguishesNullFromUnset()) {
-                $keyExists  = OptionalPropertyDecorator::keyExistsExpr($optionalProperty->key(), $inputVarName, object: true);
+                $keyExists  = Nullability::keyExistsExpr($optionalProperty->key(), $inputVarName, object: true);
                 $assignment = "if ({$keyExists}) {\n    {$assignment}\n}";
             }
 
@@ -498,7 +498,7 @@ if (!\$validator->isValid()) {
 
         // Nullable properties can be set to null explicitly; for optional properties,
         // null is only the "not set" value, which is set with the "without" method.
-        if (!PropertyQuery::isNullable($property)) {
+        if (!$property->isNullable()) {
             $annotatedType = str_replace("|null", "", $annotatedType);
         }
 
