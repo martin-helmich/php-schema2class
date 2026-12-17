@@ -119,41 +119,59 @@ final class Nullability
             return $schema;
         }
 
-        if (($schema["nullable"] ?? false) === true) {
-            unset($schema["nullable"]);
+        unset($schema["nullable"]);
+
+        $schema = self::removeNullFromType($schema);
+        $schema = self::removeNullFromEnum($schema);
+        $schema = self::removeNullAlternatives($schema, "oneOf");
+        $schema = self::removeNullAlternatives($schema, "anyOf");
+
+        return $schema;
+    }
+
+    private static function removeNullFromType(array $schema): array
+    {
+        if (!isset($schema["type"]) || !is_array($schema["type"])) {
+            return $schema;
         }
 
-        if (isset($schema["type"]) && is_array($schema["type"])) {
-            $types          = array_values(array_filter($schema["type"], fn($t) => $t !== "null"));
-            $schema["type"] = count($types) === 1 ? $types[0] : $types;
+        $types          = array_values(array_filter($schema["type"], fn($t) => $t !== "null"));
+        $schema["type"] = count($types) === 1 ? $types[0] : $types;
+
+        return $schema;
+    }
+
+    private static function removeNullFromEnum(array $schema): array
+    {
+        if (!isset($schema["enum"]) || !is_array($schema["enum"])) {
+            return $schema;
         }
 
-        if (isset($schema["enum"]) && is_array($schema["enum"])) {
-            $schema["enum"] = array_values(array_filter($schema["enum"], fn($v) => $v !== null));
+        $schema["enum"] = array_values(array_filter($schema["enum"], fn($v) => $v !== null));
+
+        return $schema;
+    }
+
+    /**
+     * Removes `{type: "null"}` alternatives from a `oneOf` or `anyOf` (and null
+     * from the remaining ones). If a single alternative is left, it is merged
+     * into the schema.
+     */
+    private static function removeNullAlternatives(array $schema, string $keyword): array
+    {
+        if (!isset($schema[$keyword]) || !is_array($schema[$keyword])) {
+            return $schema;
         }
 
-        foreach (["oneOf", "anyOf"] as $keyword) {
-            if (!isset($schema[$keyword]) || !is_array($schema[$keyword])) {
-                continue;
-            }
+        $alternatives = array_filter($schema[$keyword], fn($a) => !is_array($a) || !self::isNullSchema($a));
+        $alternatives = array_values(array_map(fn($a) => is_array($a) ? self::withoutNull($a) : $a, $alternatives));
 
-            $alternatives = [];
-            foreach ($schema[$keyword] as $alternative) {
-                if (is_array($alternative) && self::isNullSchema($alternative)) {
-                    continue;
-                }
-
-                $alternatives[] = is_array($alternative) ? self::withoutNull($alternative) : $alternative;
-            }
-
-            if (count($alternatives) === 1 && is_array($alternatives[0])) {
-                unset($schema[$keyword]);
-                $schema = array_merge($schema, $alternatives[0]);
-                continue;
-            }
-
-            $schema[$keyword] = $alternatives;
+        if (count($alternatives) === 1 && is_array($alternatives[0])) {
+            unset($schema[$keyword]);
+            return array_merge($schema, $alternatives[0]);
         }
+
+        $schema[$keyword] = $alternatives;
 
         return $schema;
     }
@@ -170,29 +188,7 @@ final class Nullability
      */
     public static function toValidationSchema(array $schema): array
     {
-        foreach (self::SCHEMA_KEYWORDS as $keyword) {
-            if (isset($schema[$keyword]) && is_array($schema[$keyword]) && !array_is_list($schema[$keyword])) {
-                $schema[$keyword] = self::toValidationSchema($schema[$keyword]);
-            }
-        }
-
-        foreach (self::SCHEMA_LIST_KEYWORDS as $keyword) {
-            if (isset($schema[$keyword]) && is_array($schema[$keyword]) && array_is_list($schema[$keyword])) {
-                $schema[$keyword] = array_map(
-                    fn($s) => is_array($s) ? self::toValidationSchema($s) : $s,
-                    $schema[$keyword],
-                );
-            }
-        }
-
-        foreach (self::SCHEMA_MAP_KEYWORDS as $keyword) {
-            if (isset($schema[$keyword]) && is_array($schema[$keyword])) {
-                $schema[$keyword] = array_map(
-                    fn($s) => is_array($s) ? self::toValidationSchema($s) : $s,
-                    $schema[$keyword],
-                );
-            }
-        }
+        $schema = self::mapSubSchemas($schema, self::toValidationSchema(...));
 
         if (($schema["nullable"] ?? false) !== true) {
             return $schema;
@@ -200,18 +196,64 @@ final class Nullability
 
         unset($schema["nullable"]);
 
-        foreach (self::COMPOSITION_KEYWORDS as $keyword) {
-            if (array_key_exists($keyword, $schema)) {
-                return self::wrapIntoNullableAnyOf($schema);
+        if (array_any(self::COMPOSITION_KEYWORDS, fn($keyword) => array_key_exists($keyword, $schema))) {
+            return self::wrapIntoNullableAnyOf($schema);
+        }
+
+        $schema = self::addNullToType($schema);
+        $schema = self::addNullToEnum($schema);
+
+        return $schema;
+    }
+
+    /**
+     * Applies a function to all direct sub-schemas of a schema.
+     *
+     * @param callable(array): array $fn
+     */
+    private static function mapSubSchemas(array $schema, callable $fn): array
+    {
+        $mapList = fn(array $schemas) => array_map(fn($s) => is_array($s) ? $fn($s) : $s, $schemas);
+
+        foreach (self::SCHEMA_KEYWORDS as $keyword) {
+            if (isset($schema[$keyword]) && is_array($schema[$keyword]) && !array_is_list($schema[$keyword])) {
+                $schema[$keyword] = $fn($schema[$keyword]);
             }
         }
 
-        if (isset($schema["type"]) && is_string($schema["type"])) {
-            $schema["type"] = [$schema["type"], "null"];
-        } else if (isset($schema["type"]) && is_array($schema["type"]) && !in_array("null", $schema["type"], true)) {
-            $schema["type"][] = "null";
+        foreach (self::SCHEMA_LIST_KEYWORDS as $keyword) {
+            if (isset($schema[$keyword]) && is_array($schema[$keyword]) && array_is_list($schema[$keyword])) {
+                $schema[$keyword] = $mapList($schema[$keyword]);
+            }
         }
 
+        foreach (self::SCHEMA_MAP_KEYWORDS as $keyword) {
+            if (isset($schema[$keyword]) && is_array($schema[$keyword])) {
+                $schema[$keyword] = $mapList($schema[$keyword]);
+            }
+        }
+
+        return $schema;
+    }
+
+    private static function addNullToType(array $schema): array
+    {
+        if (!isset($schema["type"])) {
+            return $schema;
+        }
+
+        $types = (array)$schema["type"];
+        if (!in_array("null", $types, true)) {
+            $types[] = "null";
+        }
+
+        $schema["type"] = $types;
+
+        return $schema;
+    }
+
+    private static function addNullToEnum(array $schema): array
+    {
         if (isset($schema["enum"]) && is_array($schema["enum"]) && !in_array(null, $schema["enum"], true)) {
             $schema["enum"][] = null;
         }
