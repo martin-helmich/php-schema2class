@@ -58,13 +58,12 @@ class PrimitiveArrayProperty extends AbstractProperty
 
     private function itemTypeAnnotation(array $itemSchema): string
     {
-        if (!Nullability::isNullable($itemSchema)) {
-            [$annot,] = $this->phpPrimitiveForSchemaType($itemSchema);
+        [$annot,] = $this->phpPrimitiveForSchemaType(Nullability::withoutNull($itemSchema));
+        if ($annot === "mixed" || !Nullability::isNullable($itemSchema)) {
             return $annot;
         }
 
-        [$annot,] = $this->phpPrimitiveForSchemaType(Nullability::withoutNull($itemSchema));
-        return $annot === "mixed" ? $annot : "({$annot}|null)";
+        return "({$annot}|null)";
     }
 
     public function typeHint(string $phpVersion): ?string

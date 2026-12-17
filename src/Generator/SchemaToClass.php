@@ -47,9 +47,7 @@ class SchemaToClass
 
         // Whether a value of this class may be null is up to the property
         // holding it; the class itself only describes the non-null values.
-        if (Nullability::isNullable($schema)) {
-            $schema = Nullability::withoutNull($schema);
-        }
+        $schema = Nullability::withoutNull($schema);
 
         if (IntersectProperty::canHandleSchema($schema)) {
             $schema = (new IntersectProperty($req->getTargetClass(), $schema, $req))->buildSchemaIntersect();

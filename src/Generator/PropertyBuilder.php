@@ -57,10 +57,7 @@ class PropertyBuilder
         // The property types only handle the non-null values; nullability is
         // added on top by the NullablePropertyDecorator.
         $isNullable = Nullability::isNullable($definition);
-        if ($isNullable) {
-            $definition = Nullability::withoutNull($definition);
-        }
-
+        $definition = Nullability::withoutNull($definition);
         $definition = self::collapseSingleAlternativeUnion($definition);
 
         foreach (self::$propertyTypes as $propertyType) {
@@ -90,35 +87,48 @@ class PropertyBuilder
         $hasDefault = isset($definition["default"]);
 
         if ($hasDefault && $req->getOptions()->getTreatValuesWithDefaultAsOptional()) {
-            if ($isNullable) {
-                $property = new NullablePropertyDecorator($name, $property);
-            }
-
-            return new DefaultPropertyDecorator($name, $property);
+            return new DefaultPropertyDecorator($name, self::decorateNullable($name, $property, $isNullable));
         }
 
         if ($isRequired) {
-            return $isNullable ? new NullablePropertyDecorator($name, $property) : $property;
+            return self::decorateNullable($name, $property, $isNullable);
         }
 
-        $distinguishNullFromUnset = false;
+        return self::decorateOptional($req, $name, $property, $hasDefault, $isNullable);
+    }
 
-        if ($isNullable) {
-            $nullableProperty = new NullablePropertyDecorator($name, $property);
+    private static function decorateNullable(string $name, PropertyInterface $property, bool $isNullable): PropertyInterface
+    {
+        return $isNullable ? new NullablePropertyDecorator($name, $property) : $property;
+    }
 
-            // Telling an explicit null apart from an absent value requires typed
-            // properties, which can be left uninitialized.
-            $distinguishNullFromUnset = !$hasDefault
-                && $req->isAtLeastPHP("7.4")
-                && $nullableProperty->typeHint($req->getTargetPHPVersion()) !== null;
-
-            // Otherwise, null means "not set", like for any other optional property.
-            if ($distinguishNullFromUnset || $hasDefault) {
-                $property = $nullableProperty;
-            }
+    private static function decorateOptional(GeneratorRequest $req, string $name, PropertyInterface $property, bool $hasDefault, bool $isNullable): PropertyInterface
+    {
+        if (!$isNullable) {
+            return new OptionalPropertyDecorator($name, $property);
         }
 
-        return new OptionalPropertyDecorator($name, $property, $distinguishNullFromUnset);
+        $nullableProperty = new NullablePropertyDecorator($name, $property);
+
+        if ($hasDefault) {
+            return new OptionalPropertyDecorator($name, $nullableProperty);
+        }
+
+        if (self::canDistinguishNullFromUnset($req, $nullableProperty)) {
+            return new OptionalPropertyDecorator($name, $nullableProperty, distinguishNullFromUnset: true);
+        }
+
+        // Null means "not set" here, like for any other optional property.
+        return new OptionalPropertyDecorator($name, $property);
+    }
+
+    /**
+     * Telling an explicit null apart from an absent value requires typed
+     * properties, which can be left uninitialized.
+     */
+    private static function canDistinguishNullFromUnset(GeneratorRequest $req, PropertyInterface $property): bool
+    {
+        return $req->isAtLeastPHP("7.4") && $property->typeHint($req->getTargetPHPVersion()) !== null;
     }
 
     /**
