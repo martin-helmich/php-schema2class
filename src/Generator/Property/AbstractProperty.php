@@ -35,6 +35,11 @@ abstract class AbstractProperty implements PropertyInterface
         return false;
     }
 
+    public function isNullable(): bool
+    {
+        return false;
+    }
+
     public function schema(): array
     {
         return $this->schema;

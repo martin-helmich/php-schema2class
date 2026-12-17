@@ -1,0 +1,14 @@
+required:
+  - reqWithDefault
+properties:
+  reqWithDefault:
+    type: [integer, "null"]
+    default: 10
+  optWithDefault:
+    type: string
+    nullable: true
+    default: foo
+  optWithoutDefault:
+    type: [integer, "null"]
+  optMixed:
+    nullable: true

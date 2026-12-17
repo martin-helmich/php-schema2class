@@ -23,9 +23,13 @@ class SchemaToEnum
             throw new GeneratorException("cannot generate enum classes for PHP versions < 8.1");
         }
 
+        // null is not a valid enum case; whether null is allowed is up to the
+        // property using this enum.
+        $schema = Nullability::withoutNull($req->getSchema());
+
         /** @var array<non-empty-string, string|int> $cases */
         $cases = [];
-        foreach ($req->getSchema()["enum"] as $case) {
+        foreach ($schema["enum"] as $case) {
             if (!is_string($case) && !is_int($case)) {
                 throw new GeneratorException("cannot generate enum classes for non-string/non-int enum values");
             }
@@ -38,7 +42,7 @@ class SchemaToEnum
 
         $cases = self::makeCaseNamesConsistent($cases);
 
-        $type     = $req->getSchema()["type"] === "string" ? "string" : "int";
+        $type     = $schema["type"] === "string" ? "string" : "int";
         $enumName = $req->getTargetNamespace() . "\\" . $req->getTargetClass();
         $enum     = EnumGenerator::withConfig([
             "name"        => $enumName,

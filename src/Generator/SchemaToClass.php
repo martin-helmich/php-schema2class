@@ -45,6 +45,10 @@ class SchemaToClass
             return;
         }
 
+        // Whether a value of this class may be null is up to the property
+        // holding it; the class itself only describes the non-null values.
+        $schema = Nullability::withoutNull($schema);
+
         if (IntersectProperty::canHandleSchema($schema)) {
             $schema = (new IntersectProperty($req->getTargetClass(), $schema, $req))->buildSchemaIntersect();
         }
@@ -53,7 +57,7 @@ class SchemaToClass
             throw new GeneratorException("cannot generate class for types other than 'object'");
         }
 
-        $schemaProperty = new PropertyGenerator("internalValidationSchema", $schema, PropertyGenerator::FLAG_PRIVATE | PropertyGenerator::FLAG_STATIC);
+        $schemaProperty = new PropertyGenerator("internalValidationSchema", Nullability::toValidationSchema($schema), PropertyGenerator::FLAG_PRIVATE | PropertyGenerator::FLAG_STATIC);
         $schemaProperty->setDocBlock(new DocBlockGenerator(
             "Schema used to validate input for creating instances of this class",
             null,

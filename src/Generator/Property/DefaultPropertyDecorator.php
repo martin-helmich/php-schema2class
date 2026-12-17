@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Helmich\Schema2Class\Generator\Property;
 
+use Helmich\Schema2Class\Generator\Nullability;
 use Helmich\Schema2Class\Generator\SchemaToClass;
 use Laminas\Code\Generator\PropertyValueGenerator;
 
@@ -28,6 +29,11 @@ class DefaultPropertyDecorator implements PropertyInterface
         return $this->inner->isComplex();
     }
 
+    public function isNullable(): bool
+    {
+        return $this->inner->isNullable();
+    }
+
     /**
      * @param array $schema
      * @return bool
@@ -50,14 +56,17 @@ class DefaultPropertyDecorator implements PropertyInterface
      */
     public function convertJSONToType(string $inputVarName = 'input', bool $object = false): string
     {
-        $key   = $this->key;
-        $name  = $this->name();
-        $inner = $this->inner->convertJSONToType($inputVarName, $object);
-
+        $key        = $this->key;
+        $name       = $this->name();
+        $inner      = $this->inner->convertJSONToType($inputVarName, $object);
         $defaultExp = $this->defaultExpr();
         $accessor   = $object ? "\${$inputVarName}->{'$key'}" : "\${$inputVarName}['$key']";
 
-        return "\${$name} = {$defaultExp};\nif (isset($accessor)) {\n" . $this->indentCode($inner, 1) . "\n}";
+        // For nullable properties, an explicit null must not be replaced with the
+        // default value; the inner property maps null values itself.
+        $guard = $this->inner->isNullable() ? Nullability::keyExistsExpr($key, $inputVarName, $object) : "isset($accessor)";
+
+        return "\${$name} = {$defaultExp};\nif ({$guard}) {\n" . $this->indentCode($inner, 1) . "\n}";
     }
 
     /**

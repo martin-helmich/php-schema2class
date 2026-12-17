@@ -1,0 +1,68 @@
+required:
+  - reqString
+  - reqEnum
+properties:
+  reqString:
+    type: [string, "null"]
+  optString:
+    type: [string, "null"]
+    maxLength: 16
+  optInt:
+    type: [integer, "null"]
+  optNumber:
+    type: [number, "null"]
+  optBool:
+    type: [boolean, "null"]
+  reqEnum:
+    type: [string, "null"]
+    enum: [a, b, null]
+  optObject:
+    type: [object, "null"]
+    properties:
+      bar:
+        type: [integer, "null"]
+  optAllOfRef:
+    description: Set to `null` to remove; omit it to keep unchanged.
+    anyOf:
+      - allOf:
+          - $ref: '#/properties/address'
+      - type: "null"
+  optRef:
+    anyOf:
+      - $ref: '#/properties/address'
+      - type: "null"
+  optUnion:
+    anyOf:
+      - oneOf:
+          - type: integer
+          - type: string
+            enum: [auto]
+      - type: "null"
+  optFlatUnion:
+    oneOf:
+      - type: "null"
+      - type: integer
+      - type: string
+  optArray:
+    type: [array, "null"]
+    items:
+      type: string
+  optArrayOfNullables:
+    type: array
+    items:
+      type: [string, "null"]
+  optMapOfNullables:
+    type: object
+    additionalProperties:
+      type: [integer, "null"]
+  address:
+    type: object
+    required:
+      - city
+      - street
+    properties:
+      city:
+        type: string
+        maxLength: 32
+      street:
+        type: string

@@ -72,6 +72,7 @@ The generated classes have these features:
 - Static function `buildFromInput(array $data)` accepts an array (using `json_decode('{}', true)`), validates it according to the schema and creates the full object tree as return value. An additional mapping step is not required.
 - Function `toJson()` returns a plain array ready for `json_encode()`.
 - Writing to any object's properties is done immutably by using `withX()` (or `withoutX()` for optional values). This will return a new instance of that object with the value changed.
+- Properties that allow `null` (declared with `nullable: true`, `type: [X, "null"]`, a `{type: "null"}` alternative in `oneOf`/`anyOf`, or `null` among the `enum` values) get nullable PHP types and accept and return `null`. For optional nullable properties, an explicit `null` is kept apart from an absent value: `withX(null)` sets the property to `null` (which `toJson()` writes as `null`), while `withoutX()` removes it (and `toJson()` leaves it out). `nullable: true` is translated into a form JSON schema validators understand in the schema embedded for validation.
 
 As an example, a shortened version with all comments removed, from the above schema shows the location, only containing the city (country is behaving the same, but with a different name)
 

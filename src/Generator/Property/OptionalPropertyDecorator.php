@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Helmich\Schema2Class\Generator\Property;
 
 use Composer\Semver\Semver;
+use Helmich\Schema2Class\Generator\Nullability;
 use Helmich\Schema2Class\Generator\SchemaToClass;
 use Laminas\Code\Generator\PropertyValueGenerator;
 
@@ -15,15 +16,32 @@ class OptionalPropertyDecorator implements PropertyInterface
 
     private PropertyInterface $inner;
 
+    private bool $distinguishNullFromUnset;
+
     /**
      * OptionalPropertyDecorator constructor.
-     * @param                   $key
+     * @param string            $key
      * @param PropertyInterface $inner
+     * @param bool              $distinguishNullFromUnset Set for nullable properties (without default value)
+     *                                                    that are declared as typed PHP properties. These are
+     *                                                    left uninitialized while not set, so that an explicit
+     *                                                    `null` can be told apart from an absent value.
      */
-    public function __construct(string $key, PropertyInterface $inner)
+    public function __construct(string $key, PropertyInterface $inner, bool $distinguishNullFromUnset = false)
     {
-        $this->key   = $key;
-        $this->inner = $inner;
+        $this->key                      = $key;
+        $this->inner                    = $inner;
+        $this->distinguishNullFromUnset = $distinguishNullFromUnset;
+    }
+
+    /**
+     * Tests if this property tells an explicit `null` apart from an absent value.
+     * In this case, the property is left uninitialized while not set (instead of
+     * being initialized with `null`).
+     */
+    public function distinguishesNullFromUnset(): bool
+    {
+        return $this->distinguishNullFromUnset;
     }
 
     /**
@@ -32,6 +50,11 @@ class OptionalPropertyDecorator implements PropertyInterface
     public function isComplex(): bool
     {
         return $this->inner->isComplex();
+    }
+
+    public function isNullable(): bool
+    {
+        return $this->inner->isNullable();
     }
 
     /**
@@ -59,7 +82,11 @@ class OptionalPropertyDecorator implements PropertyInterface
 
         $accessor = $object ? "\${$inputVarName}->{'$key'}" : "\${$inputVarName}['$key']";
 
-        return "\${$name} = {$defaultExp};\nif (isset($accessor)) {\n" . $this->indentCode($inner, 1) . "\n}";
+        // For nullable properties, an explicit null must be kept (and not be replaced
+        // with the default value); the inner property maps null values itself.
+        $guard = $this->inner->isNullable() ? Nullability::keyExistsExpr($key, $inputVarName, $object) : "isset($accessor)";
+
+        return "\${$name} = {$defaultExp};\nif ({$guard}) {\n" . $this->indentCode($inner, 1) . "\n}";
     }
 
     /**
@@ -75,6 +102,13 @@ class OptionalPropertyDecorator implements PropertyInterface
         // with their default, so isset() on them would always be true.
         if (isset($this->schema()["default"])) {
             return $inner;
+        }
+
+        // Uninitialized properties are not contained in get_object_vars(), while
+        // properties that were explicitly set to null are.
+        if ($this->distinguishNullFromUnset) {
+            $nameStr = var_export($name, true);
+            return "if (array_key_exists({$nameStr}, get_object_vars(\$this))) {\n" . $this->indentCode($inner, 1) . "\n}";
         }
 
         return "if (isset(\$this->{$name})) {\n" . $this->indentCode($inner, 1) . "\n}";
@@ -119,7 +153,7 @@ class OptionalPropertyDecorator implements PropertyInterface
         }
 
         if (Semver::satisfies($phpVersion, ">=8.0") && str_contains($inner, "|")) {
-            return "{$inner}|null";
+            return Nullability::typeContainsNull($inner) ? $inner : "{$inner}|null";
         }
 
         if (Semver::satisfies($phpVersion, ">=7.1.0") && strpos($inner, "?") !== 0) {
@@ -144,6 +178,11 @@ class OptionalPropertyDecorator implements PropertyInterface
         if ($inner !== null) {
             // See convertTypeToJSON(): properties with a default value are always set.
             if (isset($this->schema()["default"])) {
+                return $inner;
+            }
+
+            // Nullable properties handle null and unset values themselves (see PropertyInterface::isNullable()).
+            if ($this->inner->isNullable()) {
                 return $inner;
             }
 
